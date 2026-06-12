@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Corazones mágicos ✨ Aparecen y desaparecen suavemente</title>
+    <link rel="stylesheet" href="estilos.css">
+    <style>
+        /* Para que la pregunta y botones se vean encima del canvas */
+p, button {
+    position: fixed;
+    z-index: 10;
+}
+p {
+    top: 30%;
+    left: 50%;  
+    transform: translate(-50%, -50%);
+    color: rgb(29, 7, 7);
+    font-size: 6rem;
+    background: rgba(166, 0, 0, 0.329);
+    padding: 10px 20px;
+    border-radius: 80px;
+}
+button {
+    top: 55%;
+    left: 50%;
+    
+    color: #6d0101;
+    font-size: 4.5rem;
+    padding: 10px 20px;
+    border-radius: 35px;
+    margin: 0 10px;
+}
+#yesBtn { left: 40%; background: #05f8bf; transform: translate(-50%, -50%); }
+#noBtn { left: 60%; background: #ff2cfb; }
+        
+
+        
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', cursive;
+            background: linear-gradient(135deg, #000000, #c91bf9);
+        }
+        canvas {
+            display: block;
+        }
+        
+    </style>
+</head>
+<body>
+    
+
+    
+    <div id="contador">Corazones: 0</div>
+    <canvas id="canvas"></canvas>
+<p>¿Quieres que sea tu novio?</p>
+<button id="yesBtn">si</button>
+<button id="noBtn">no</button>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const contadorDiv = document.getElementById('contador');
+        let ancho, alto;
+        let corazones = [];
+        // SELECCIONAR LOS BOTONES
+const yesBtn = document.querySelector('#yesBtn');
+const noBtn = document.querySelector('#noBtn');
+
+// EVENTO PARA EL BOTÓN SÍ
+yesBtn.addEventListener('click', function() {
+    window.location.href = 'acepto.html';
+});
+
+// EVENTO PARA EL BOTÓN NO (huye al pasar el mouse)
+noBtn.addEventListener('mouseover', function() {
+    const randomX = Math.random() * 85;   // porcentaje entre 0 y 85
+    const randomY = Math.random() * 85;
+    noBtn.style.setProperty('top', randomY + '%');
+    noBtn.style.setProperty('left', randomX + '%');
+    noBtn.style.setProperty('transform', `translate(-${randomX}%, -${randomY}%)`);
+});
+// Móvil: al tocar la pantalla
+noBtn.addEventListener('touchstart', function(e) {
+    e.preventDefault();
+    const randomX = Math.random() * 85;
+    const randomY = Math.random() * 85;
+    noBtn.style.setProperty('top', randomY + '%');
+    noBtn.style.setProperty('left', randomX + '%');
+    noBtn.style.setProperty('transform', `translate(-${randomX}%, -${randomY}%)`);
+});
+        
+        // Configuración
+        const MAX_CORAZONES = 140;           // máximo de corazones simultáneos
+        const MIN_CORAZONES = 100;            // mínimo antes de generar más
+        const VIDA_MAXIMA = 12000;           // vida máxima en milisegundos (12 segundos)
+        const VIDA_MINIMA = 6000;             // vida mínima (6 segundos)
+        
+        // ---------- Función para dibujar corazón ----------
+        function dibujarCorazon(ctx, x, y, tamaño, color, opacidad = 1) {
+            ctx.save();
+            ctx.translate(x, y);
+            const escalaFinal = tamaño;
+            ctx.scale(escalaFinal, escalaFinal);
+            ctx.beginPath();
+            for (let t = 0; t <= 2 * Math.PI; t += 0.1) {
+                let xc = 16 * Math.pow(Math.sin(t), 3);
+                let yc = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t);
+                if (t === 0) ctx.moveTo(xc, -yc);
+                else ctx.lineTo(xc, -yc);
+            }
+            ctx.fillStyle = color;
+            ctx.globalAlpha = opacidad;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.restore();
+        }
+        
+        // Clase Corazón con ciclo completo de vida
+        class Corazon {
+            constructor(x, y, vx, vy, tiempoNacimiento) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                
+                // Tamaños muy variados: desde 0.5 (pequeño) hasta 3.5 (enorme)
+                this.tamaño = 0.6 + Math.random() * 7.2;
+                
+                // Colores variados: rosas, rojos, morados, incluso algunos tonos naranja
+                const tono = 320 + Math.random() * 40; // 320-360 (rosas/rojos)
+                const saturacion = 65 + Math.random() * 30;
+                const luminosidad = 55 + Math.random() * 25;
+                this.color = `hsl(${tono}, ${saturacion}%, ${luminosidad}%)`;
+                
+                // Opacidad y ciclo de vida
+                this.opacidad = 0;              // empieza invisible
+                this.estado = 'apareciendo';    // 'apareciendo', 'vivo', 'desvaneciendo'
+                this.tiempoNacimiento = tiempoNacimiento;
+                this.vidaTotal = VIDA_MINIMA + Math.random() * (VIDA_MAXIMA - VIDA_MINIMA);
+                this.tiempoInicioDesvanecer = null;
+            }
+            
+            dibujar() {
+                dibujarCorazon(ctx, this.x, this.y, this.tamaño, this.color, this.opacidad);
+            }
+            
+            actualizar(deltaTime, tiempoActual) {
+                // 1. Actualizar estado según tiempo de vida
+                const edad = tiempoActual - this.tiempoNacimiento;
+                
+                if (this.estado === 'apareciendo') {
+                    // Fade-in suave (dura ~1 segundo)
+                    if (edad < 1000) {
+                        this.opacidad = Math.min(1, edad / 1000);
+                    } else {
+                        this.opacidad = 1;
+                        this.estado = 'vivo';
+                    }
+                }
+                
+                if (this.estado === 'vivo') {
+                    // Si llegó al final de su vida, empezar a desvanecer
+                    if (edad >= this.vidaTotal - 1500) {
+                        this.estado = 'desvaneciendo';
+                        this.tiempoInicioDesvanecer = tiempoActual;
+                    }
+                }
+                
+                if (this.estado === 'desvaneciendo') {
+                    // Fade-out suave (dura ~1.5 segundos)
+                    const tiempoDesvaneciendo = tiempoActual - this.tiempoInicioDesvanecer;
+                    this.opacidad = Math.max(0, 1 - (tiempoDesvaneciendo / 1500));
+                }
+                
+                // 2. Movimiento flotante
+                this.x += this.vx * deltaTime;
+                this.y += this.vy * deltaTime;
+                
+                // 3. Teletransporte al salir del canvas (para que siempre haya movimiento)
+                if (this.x < -150) this.x = ancho + 150;
+                if (this.x > ancho + 150) this.x = -150;
+                if (this.y < -150) this.y = alto + 150;
+                if (this.y > alto + 150) this.y = -150;
+                
+                // 4. Cambios suaves de velocidad (efecto flotante orgánico)
+                this.vx += (Math.random() - 0.5) * 0.15 * deltaTime;
+                this.vy += (Math.random() - 0.5) * 0.12 * deltaTime;
+                // Limitar velocidades
+                this.vx = Math.min(Math.max(this.vx, -1.3), 1.3);
+                this.vy = Math.min(Math.max(this.vy, -1.3), 1.3);
+            }
+            
+            // Verificar si debe ser eliminado
+            debeEliminarse(tiempoActual) {
+                if (this.estado === 'desvaneciendo') {
+                    return (tiempoActual - this.tiempoInicioDesvanecer) >= 1500;
+                }
+                return false;
+            }
+        }
+        
+        // Crear un nuevo corazón en posición aleatoria
+        function crearCorazonAleatorio(tiempoActual) {
+            // Posición completamente aleatoria en todo el canvas
+            let x = Math.random() * ancho;
+            let y = Math.random() * alto;
+            
+            // Velocidad variada: algunos lentos, otros rápidos
+            let vx = (Math.random() - 0.5) * 1.2;
+            let vy = (Math.random() - 1.0) * 0.9 - 0.3;
+            
+            return new Corazon(x, y, vx, vy, tiempoActual);
+        }
+        
+        // Inicializar con corazones
+        function iniciarCorazones(tiempoActual) {
+            let lista = [];
+            let cantidadInicial = 50;
+            for (let i = 0; i < cantidadInicial; i++) {
+                lista.push(crearCorazonAleatorio(tiempoActual));
+            }
+            return lista;
+        }
+        
+        // Variables de animación
+        let ultimoTimestamp = 0;
+        let tiempoGlobal = 0;
+        
+        function animar(timestamp) {
+            if (!ancho || !alto) return;
+            
+            // Calcular deltaTime en segundos
+            let delta = Math.min(0.1, (timestamp - ultimoTimestamp) / 1000);
+            if (ultimoTimestamp === 0) delta = 0.016;
+            ultimoTimestamp = timestamp;
+            tiempoGlobal = timestamp;
+            
+            // Limpiar canvas con efecto estela sutil
+            ctx.clearRect(0, 0, ancho, alto);
+            ctx.fillStyle = "rgba(10, 15, 42, 0.15)";
+            ctx.fillRect(0, 0, ancho, alto);
+            
+            // Actualizar y dibujar corazones, eliminando los que se desvanecieron
+            for (let i = corazones.length - 1; i >= 0; i--) {
+                const c = corazones[i];
+                c.actualizar(delta, tiempoGlobal);
+                c.dibujar();
+                
+                // Eliminar si ya terminó su ciclo de vida
+                if (c.debeEliminarse(tiempoGlobal)) {
+                    corazones.splice(i, 1);
+                }
+            }
+            
+            // Generar nuevos corazones si estamos por debajo del mínimo
+            if (corazones.length < MIN_CORAZONES) {
+                // Generar varios corazones de una vez para mantener el número
+                const aGenerar = Math.min(8, MAX_CORAZONES - corazones.length);
+                for (let i = 0; i < aGenerar; i++) {
+                    corazones.push(crearCorazonAleatorio(tiempoGlobal));
+                }
+            } else if (corazones.length < MAX_CORAZONES && Math.random() < 0.15) {
+                // Generación suave y gradual cuando estamos en rango normal
+                corazones.push(crearCorazonAleatorio(tiempoGlobal));
+            }
+            
+            // Actualizar contador visual
+            contadorDiv.textContent = `Corazones: ${corazones.length}`;
+            
+            requestAnimationFrame(animar);
+        }
+        
+        // Redimensionar canvas
+        function redimensionar() {
+            ancho = window.innerWidth;
+            alto = window.innerHeight;
+            canvas.width = ancho;
+            canvas.height = alto;
+            
+            // Ajustar posiciones de corazones existentes para que no queden fuera
+            for (let c of corazones) {
+                if (c.x < -100 || c.x > ancho + 100) {
+                    c.x = Math.random() * ancho;
+                }
+                if (c.y < -100 || c.y > alto + 100) {
+                    c.y = Math.random() * alto;
+                }
+            }
+        }
+        
+        window.addEventListener('resize', () => {
+            redimensionar();
+        });
+        
+        // Iniciar todo
+        redimensionar();
+        const tiempoInicio = performance.now();
+        corazones = iniciarCorazones(tiempoInicio);
+        ultimoTimestamp = 0;
+        requestAnimationFrame(animar);
+                
+        let idx = 0;
+        setInterval(() => {
+            idx = (idx + 1) % mensajes.length;
+            document.getElementById('mensaje').innerHTML = mensajes[idx];
+        }, 4000);
+        
+        
+    </script>
+</body>
+</html>
